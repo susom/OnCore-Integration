@@ -31,6 +31,14 @@ class Entities
         return self::$module ?? self::$module = new OnCoreIntegration();
     }
 
+    /** Project that a system cron is working on; such a cron has no PROJECT_ID. */
+    private static $cronProjectId = null;
+
+    public static function setCronProject($projectId): void
+    {
+        self::$cronProjectId = $projectId === null ? null : (int)$projectId;
+    }
+
     /**
      * Create log record in Entity OnCore Actions log table
      * @param $message
@@ -52,7 +60,7 @@ class Entities
             // use this to reduce Mysql Server Gone error.
             $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_API_ACTIONS_LOG;
             $now = time();
-            $effectivePid = $projectId !== null ? (int)$projectId : (defined('PROJECT_ID') ? (int)PROJECT_ID : null);
+            $effectivePid = $projectId !== null ? (int)$projectId : (defined('PROJECT_ID') ? (int)PROJECT_ID : self::$cronProjectId);
             if ($effectivePid !== null && $effectivePid > 0) {
                 $sql = "INSERT INTO `{$table}` (`message`, `url`, `response`, `type`, `created`, `updated`, `redcap_project_id`) VALUES (?, ?, ?, ?, ?, ?, ?)";
                 $params = [$message, $data['url'], $data['response'], $data['type'], $now, $now, $effectivePid];
@@ -112,11 +120,11 @@ class Entities
      * @param $message
      * @return void
      */
-    public static function createException($message)
+    public static function createException($message, $projectId = null)
     {
         //(new Entities)->emError('Could not create log');
         // Test
-        self::createLog('EXCEPTION: ' . $message);
+        self::createLog('EXCEPTION: ' . $message, false, $projectId);
     }
 
     private function resolveTable($table)

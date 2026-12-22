@@ -11,8 +11,21 @@ if (defined('NOAUTH') || !$module->isSuperUser()) {
     exit('Access Denied');
 }
 
+// Running the job changes records, so it needs a click. REDCap checks the token of every POST to this page.
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    ?>
+    <form method="post">
+        <input type="hidden" name="redcap_csrf_token" value="<?php echo htmlspecialchars($module->getCSRFToken(), ENT_QUOTES); ?>">
+        <p>Run the OnCore auto-pull job now, for every project that uses it?</p>
+        <button type="submit" class="btn btn-primary">Run auto-pull</button>
+    </form>
+    <?php
+    return;
+}
+
 try {
     $module->onCoreAutoPullCron();
+    echo 'The auto-pull job has run. Problems, if any, are in the OnCore log.';
 } catch (GuzzleException $e) {
     Entities::createException($e->getMessage());
     http_response_code(500);

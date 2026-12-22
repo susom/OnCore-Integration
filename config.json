@@ -347,7 +347,7 @@
     },
     {
       "key": "cron-shared-secret",
-      "name": "<b>Cron Shared Secret</b> (optional) Secret header (X-OnCore-Cron-Secret) accepted by ajax/cron.php when invoked by trusted internal schedulers.",
+      "name": "<b>Cron Shared Secret</b> (created automatically) Sent as X-OnCore-Cron-Secret by the scheduled jobs to ajax/cron.php. To replace it, clear this field; the next job creates a new one.",
       "required": false,
       "type": "password"
     },
