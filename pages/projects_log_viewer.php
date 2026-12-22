@@ -34,11 +34,11 @@ try {
         foreach (Entities::getREDCapProjectLogs($module->getProjectId()) as $record) {
             ?>
             <tr>
-                <td><?php echo $record['id'] ?></td>
-                <td><?php echo $record['message'] ?></td>
-                <td><?php echo Entities::getTypeText($record['type']) ?></td>
-                <td><?php echo $record['created'] ?></td>
-                <td><?php echo $record['updated'] ?></td>
+                <td><?php echo htmlspecialchars((string)$record['id'], ENT_QUOTES, 'UTF-8') ?></td>
+                <td><?php echo htmlspecialchars((string)$record['message'], ENT_QUOTES, 'UTF-8') ?></td>
+                <td><?php echo htmlspecialchars((string)Entities::getTypeText($record['type']), ENT_QUOTES, 'UTF-8') ?></td>
+                <td><?php echo htmlspecialchars((string)$record['created'], ENT_QUOTES, 'UTF-8') ?></td>
+                <td><?php echo htmlspecialchars((string)$record['updated'], ENT_QUOTES, 'UTF-8') ?></td>
             </tr>
             <?php
         }
@@ -57,6 +57,6 @@ try {
     <?php
 } catch (\Exception $e) {
     ?>
-    <div class="alert-danger alert"><?php echo $e->getMessage(); ?></div>
+    <div class="alert-danger alert"><?php echo htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8'); ?></div>
     <?php
 }

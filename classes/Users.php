@@ -263,13 +263,12 @@ class Users extends Clients
 
     public function getEntityContactRecord($contactId)
     {
-
-        $sql = sprintf("SELECT * from %s WHERE oncore_contact_id = %s ", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_ADMINS), db_escape($contactId));
-        $q = db_query($sql);
-        if (db_num_rows($q) == 0) {
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_ADMINS;
+        $q = Entities::module()->query("SELECT * FROM `{$table}` WHERE oncore_contact_id = ?", [(string)$contactId]);
+        if ($q->num_rows == 0) {
             return [];
         } else {
-            $record = db_fetch_assoc($q);
+            $record = $q->fetch_assoc();
             $contact = array(
                 'email' => $record['oncore_email'],
                 'role' => $record['oncore_role'],
@@ -295,7 +294,7 @@ class Users extends Clients
         try {
             $contact = $this->getEntityContactRecord($contactId);
             if (empty($contact)) {
-                $response = $this->get('contacts/' . $contactId);
+                $response = $this->get('contacts/' . rawurlencode((string)$contactId));
 
                 if ($response->getStatusCode() < 300) {
                     $data = json_decode($response->getBody(), true);

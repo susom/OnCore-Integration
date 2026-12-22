@@ -266,9 +266,12 @@ try {
 
             case "integrateOnCore":
                 //integrate oncore project(s)!!
-                $entity_record_id = !empty($_POST["entity_record_id"]) ? filter_var($_POST["entity_record_id"], FILTER_SANITIZE_NUMBER_INT) : null;
-                $integrate = !empty($_POST["integrate"]) ? filter_var($_POST["integrate"], FILTER_SANITIZE_NUMBER_INT) : null;
-                $result = $module->integrateOnCoreProject($entity_record_id, $integrate);
+                $entity_record_id = filter_var($_POST["entity_record_id"] ?? null, FILTER_VALIDATE_INT);
+                $integrate = filter_var($_POST["integrate"] ?? null, FILTER_VALIDATE_INT);
+                if (!$entity_record_id || $entity_record_id <= 0) {
+                    throw new \Exception('Invalid entity record ID.');
+                }
+                $result = $module->integrateOnCoreProject((int)$entity_record_id, $integrate ? (int)$integrate : 0);
                 break;
 
             case "syncDiff":
@@ -329,8 +332,8 @@ try {
 
             case "excludeSubject":
                 //flips excludes flag on entitry record
-                $entity_record_id = htmlentities($_POST["entity_record_id"], ENT_QUOTES);
-                $result = $entity_record_id ?: null;
+                $entity_record_id = filter_var($_POST["entity_record_id"] ?? null, FILTER_VALIDATE_INT);
+                $result = ($entity_record_id && $entity_record_id > 0) ? (int)$entity_record_id : null;
                 if ($result) {
                     $module->updateLinkage($result, array("excluded" => 1));
                 }
@@ -338,8 +341,8 @@ try {
 
             case "includeSubject":
                 //flips excludes flag on entitry record
-                $entity_record_id = htmlentities($_POST["entity_record_id"], ENT_QUOTES);
-                $result = $entity_record_id ?: null;
+                $entity_record_id = filter_var($_POST["entity_record_id"] ?? null, FILTER_VALIDATE_INT);
+                $result = ($entity_record_id && $entity_record_id > 0) ? (int)$entity_record_id : null;
                 if ($result) {
                     $module->updateLinkage($result, array("excluded" => 0));
                 }
@@ -361,6 +364,10 @@ try {
 
                 break;
             case "projectLogs":
+                $rights = $module->framework->getRights(USERID);
+                if (empty($rights['design']) && !$module->isSuperUser()) {
+                    throw new \Exception($module::getActionExceptionText('projectLogs'));
+                }
                 $result = Entities::getREDCapProjectLogs($module->getProjectId());
                 break;
             case "projectProtocols":

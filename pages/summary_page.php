@@ -5,6 +5,11 @@ namespace Stanford\OnCoreIntegration;
 
 /** @var \Stanford\OnCoreIntegration\OnCoreIntegration $module */
 
+if (defined('NOAUTH') || !$module->isSuperUser()) {
+    http_response_code(403);
+    exit('Access Denied');
+}
+
 try {
 
     $protocols = $module->getProtocolsSummary();
@@ -75,6 +80,6 @@ try {
     <?php
 } catch (\Exception $e){
     ?>
-    <div class="alert-danger alert"><?php echo $e->getMessage(); ?></div>
+    <div class="alert-danger alert"><?php echo htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8'); ?></div>
 <?php
 }

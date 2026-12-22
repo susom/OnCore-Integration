@@ -44,7 +44,7 @@ class Protocols
      * @param $mapping
      * @param $reset
      */
-    public function __construct($user, $mapping, $redcapProjectId = '', $reset = false)
+    public function __construct($user, ?Mapping $mapping = null, $redcapProjectId = '', $reset = false)
     {
 //        parent::__construct($reset);
 
@@ -553,7 +553,7 @@ class Protocols
                         $entity = (new Entities)->create(OnCoreIntegration::ONCORE_PROTOCOLS, $data);
 
                         if ($entity) {
-                            Entities::createLog('OnCore Protocol Entity table record created for IRB: ' . $irb . '.');
+                            Entities::createLog('OnCore Protocol Entity table record created for IRB: ' . $irb . '.', false, $redcapProjectId);
                             $this->setEntityRecord($data);
 
                             // do not pull any protocol data till user approve the redcap oncore linkage.
@@ -570,19 +570,19 @@ class Protocols
                 // if entity record exists but user wants to link to a different protocol.
                 if ($oncoreProtocolId != $entity_oncore_protocol['oncore_protocol_id']) {
                     $this->updateProtocolEntityRecordProtocolId($entity_oncore_protocol['id'], $oncoreProtocolId);
-                    Entities::createLog('OnCore Protocol Id changed from ' . $entity_oncore_protocol['oncore_protocol_id'] . ' to ' . $oncoreProtocolId);
+                    Entities::createLog('OnCore Protocol Id changed from ' . $entity_oncore_protocol['oncore_protocol_id'] . ' to ' . $oncoreProtocolId, false, $redcapProjectId);
                     // get new entity record.
                     return self::getOnCoreProtocolEntityRecord($redcapProjectId, $irb);
                 } else {
                     // update last_date_scanned with current time().
                     $this->updateProtocolEntityRecordTimestamp($entity_oncore_protocol['id']);
-                    Entities::createLog('OnCore Protocol record updated for IRB: ' . $irb . '.');
+                    Entities::createLog('OnCore Protocol record updated for IRB: ' . $irb . '.', false, $redcapProjectId);
                     return $entity_oncore_protocol;
                 }
 
             }
         } else {
-            Entities::createLog('IRB ' . $irb . ' has no OnCore Protocols.');
+            Entities::createLog('IRB ' . $irb . ' has no OnCore Protocols.', false, $redcapProjectId);
         }
 
     }
@@ -613,8 +613,11 @@ class Protocols
      */
     public function getOnCoreProtocolsViaID($protocolID)
     {
+        if (!ctype_digit((string)$protocolID)) {
+            throw new \Exception('Invalid OnCore Protocol ID.');
+        }
         try {
-            $response = $this->getUser()->get('protocols/' . $protocolID);
+            $response = $this->getUser()->get('protocols/' . rawurlencode((string)$protocolID));
 
             if ($response->getStatusCode() < 300) {
                 $temp = $response->getBody()->getContents();
@@ -659,7 +662,7 @@ class Protocols
     public function searchOnCoreProtocolsViaIRB($irbNum)
     {
         try {
-            $response = $this->getUser()->get('protocolManagementDetails?irbNo=' . $irbNum);
+            $response = $this->getUser()->get('protocolManagementDetails?irbNo=' . rawurlencode((string)$irbNum));
 
             if ($response->getStatusCode() < 300) {
                 $data = json_decode($response->getBody(), true);
@@ -711,19 +714,18 @@ class Protocols
         if ($redcapProjectId == '') {
             throw new \Exception('REDCap project ID can not be null');
         }
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
         if ($irbNum != '') {
-            $sql = sprintf("select * from %s where irb_number = %s AND redcap_project_id = %s AND status = %s ", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS), db_escape($irbNum), db_escape($redcapProjectId), db_escape($status));
-            $record = db_query($sql);
+            $record = Entities::module()->query("SELECT * FROM `{$table}` WHERE irb_number = ? AND redcap_project_id = ? AND status = ?", [(string)$irbNum, (int)$redcapProjectId, (int)$status]);
         } else {
-            $sql = sprintf("select * from %s where redcap_project_id = %s AND status = %s ", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS), db_escape($redcapProjectId), db_escape($status));
-            $record = db_query($sql);
+            $record = Entities::module()->query("SELECT * FROM `{$table}` WHERE redcap_project_id = ? AND status = ?", [(int)$redcapProjectId, (int)$status]);
         }
         if ($record->num_rows == 0 && $status == 0) {
             return [];
         } elseif ($record->num_rows == 0 && $status == 2) {
             return self::getOnCoreProtocolEntityRecord($redcapProjectId, $irbNum, 0);
         } else {
-            return db_fetch_assoc($record);
+            return $record->fetch_assoc();
         }
     }
 
@@ -734,8 +736,9 @@ class Protocols
      */
     public function updateProtocolEntityRecordTimestamp($entityId): void
     {
-        $sql = sprintf("UPDATE %s set last_date_scanned = '%s', updated = '%s' WHERE id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS), db_escape(time()), db_escape(time()), db_escape($entityId));
-        db_query($sql);
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
+        $now = time();
+        Entities::module()->query("UPDATE `{$table}` SET last_date_scanned = ?, updated = ? WHERE id = ?", [$now, $now, (int)$entityId]);
     }
 
     /**
@@ -747,8 +750,12 @@ class Protocols
      */
     public function updateProtocolEntityRecordProtocolId($entityId, $protocolId): void
     {
-        $sql = sprintf("UPDATE %s set oncore_protocol_id = '%s', updated = '%s' ,last_date_scanned = '%s' WHERE id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS), db_escape($protocolId), db_escape(time()), db_escape(time()), db_escape($entityId));
-        db_query($sql);
+        if (!ctype_digit((string)$protocolId)) {
+            throw new \Exception('Invalid OnCore Protocol ID.');
+        }
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
+        $now = time();
+        Entities::module()->query("UPDATE `{$table}` SET oncore_protocol_id = ?, updated = ?, last_date_scanned = ? WHERE id = ?", [(int)$protocolId, $now, $now, (int)$entityId]);
     }
 
     /**
@@ -758,13 +765,19 @@ class Protocols
      * @return void
      * @throws \Exception
      */
-    public function updateProtocolEntityRecordStatus($entityId, $status): void
+    public function updateProtocolEntityRecordStatus($entityId, $status, $redcapProjectId = null): void
     {
-        if (!in_array((int)$status, array(OnCoreIntegration::ONCORE_PROTOCOL_STATUS_NO, OnCoreIntegration::ONCORE_PROTOCOL_STATUS_PENDING, OnCoreIntegration::ONCORE_PROTOCOL_STATUS_YES))) {
+        if (!in_array((int)$status, array(OnCoreIntegration::ONCORE_PROTOCOL_STATUS_NO, OnCoreIntegration::ONCORE_PROTOCOL_STATUS_PENDING, OnCoreIntegration::ONCORE_PROTOCOL_STATUS_YES), true)) {
             throw new \Exception("Status not found");
         }
-        $sql = sprintf("UPDATE %s set status = '%s', updated = '%s' WHERE id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS), db_escape($status), db_escape(time()), db_escape($entityId));
-        db_query($sql);
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
+        $sql = "UPDATE `{$table}` SET status = ?, updated = ? WHERE id = ?";
+        $params = [(int)$status, time(), (int)$entityId];
+        if ($redcapProjectId !== null) {
+            $sql .= " AND redcap_project_id = ?";
+            $params[] = (int)$redcapProjectId;
+        }
+        Entities::module()->query($sql, $params);
     }
 
     /**
@@ -843,7 +856,7 @@ class Protocols
     /**
      * @param Mapping $mapping
      */
-    public function setMapping(Mapping $mapping): void
+    public function setMapping(?Mapping $mapping): void
     {
         $this->mapping = $mapping;
     }
@@ -855,12 +868,8 @@ class Protocols
         }
 
 
-        $sql = sprintf("DELETE FROM %s WHERE redcap_project_id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS), db_escape($redcapProjectId));
-        $result = db_query($sql);
-        if (!$result) {
-            throw new \Exception(db_error());
-        }
-        return $result;
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
+        return Entities::module()->query("DELETE FROM `{$table}` WHERE redcap_project_id = ?", [(int)$redcapProjectId]);
     }
 
     public function autoPullFromOnCore()

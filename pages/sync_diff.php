@@ -24,10 +24,15 @@ try {
 
     if ($protocol_full) {
         $protocol = $protocol_full["protocol"];
+        $irbNoEsc = htmlspecialchars((string)$protocol_full["irbNo"], ENT_QUOTES, 'UTF-8');
+        $titleEsc = htmlspecialchars((string)$protocol["title"], ENT_QUOTES, 'UTF-8');
+        $protocolIdEsc = htmlspecialchars((string)$protocol["protocolId"], ENT_QUOTES, 'UTF-8');
+        $libraryEsc = htmlspecialchars((string)$protocol["library"], ENT_QUOTES, 'UTF-8');
+        $statusEsc = htmlspecialchars((string)$protocol["protocolStatus"], ENT_QUOTES, 'UTF-8');
         $linked_protocol[] = "<div class='linked_protocol'>";
-        $linked_protocol[] = "<b>Linked Protocol : </b> <span>IRB #{$protocol_full["irbNo"]} {$protocol["title"]} #{$protocol["protocolId"]}</span><br>";
-        $linked_protocol[] = "<b>Library : </b> <span>{$protocol["library"]}</span><br>";
-        $linked_protocol[] = "<b>Status : </b> <span>{$protocol["protocolStatus"]}</span><br/>";
+        $linked_protocol[] = "<b>Linked Protocol : </b> <span>IRB #{$irbNoEsc} {$titleEsc} #{$protocolIdEsc}</span><br>";
+        $linked_protocol[] = "<b>Library : </b> <span>{$libraryEsc}</span><br>";
+        $linked_protocol[] = "<b>Status : </b> <span>{$statusEsc}</span><br/>";
         $linked_protocol[] = "</div>";
     }
     $linked_protocol = implode("\r\n", $linked_protocol);
@@ -43,9 +48,13 @@ try {
     <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:600i,700,700i">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:400,600,300,300italic,400italic">
     <link rel="stylesheet" href="<?=$stanford_uit_custom_css?>">
+    <?php
+    $supportUrlRaw = trim((string)$module->getSystemSetting('oncore-support-page-url'));
+    $safeSystemSupportUrl = ($supportUrlRaw !== '' && preg_match('#^(https?://|/(?!/))[^\s"\'<>\\\\;]*$#i', $supportUrlRaw)) ? $supportUrlRaw : '';
+    ?>
 
     <input type="hidden" name="support-url" id="support-url"
-           value="<?php echo $module->getSystemSetting('oncore-support-page-url') ?>">
+           value="<?php echo htmlspecialchars($safeSystemSupportUrl, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= $oncore_css ?>">
     <link rel="stylesheet" href="<?= $batch_css ?>">
     <link rel="stylesheet" href="<?= $notif_css ?>">
@@ -789,7 +798,9 @@ try {
     </script>
     <?php
 } catch (\Exception $e) {
+    $supportUrl = trim((string)$module->getProjectSetting('oncore-support-page-url'));
+    $safeSupportUrl = ($supportUrl !== '' && preg_match('#^(https?://|/(?!/))[^\s"\'<>\\\\;]*$#i', $supportUrl)) ? htmlspecialchars($supportUrl, ENT_QUOTES, 'UTF-8') : '';
     ?>
-    <div class="alert alert-danger"><?php echo $e->getMessage() . ($module->getProjectSetting('oncore-support-page-url') != '' ? ' <a target="_blank" href="' . $module->getProjectSetting('oncore-support-page-url') . '">For more information check Oncore Support Page</a>' : '') ?></div>
+    <div class="alert alert-danger"><?php echo htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . ($safeSupportUrl !== '' ? ' <a target="_blank" rel="noopener noreferrer" href="' . $safeSupportUrl . '">For more information check Oncore Support Page</a>' : '') ?></div>
     <?php
 }
