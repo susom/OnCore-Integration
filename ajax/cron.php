@@ -18,10 +18,23 @@ if (PHP_SAPI === 'cli') {
     if (is_string($savedSecret) && $savedSecret !== '' && is_string($sentSecret) && $sentSecret !== '' && hash_equals($savedSecret, $sentSecret)) {
         $isAuthorized = true;
     } elseif (!defined('NOAUTH') && $module->isSuperUser() && (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST')) {
-        $expectedCsrf = (string)$module->getCSRFToken();
-        $providedCsrf = $_POST['redcap_csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
-        if ($expectedCsrf !== '' && is_string($providedCsrf) && $providedCsrf !== '' && hash_equals($expectedCsrf, $providedCsrf)) {
-            $isAuthorized = true;
+        // In REDCap 17.6+, System::checkCsrfToken() unsets $_POST['redcap_csrf_token'] and pushes a new token
+        // onto $_SESSION['redcap_csrf_token'] before module pages run, so validate against module-owned
+        // $_SESSION['oncore_csrf_token'] or any token in $_SESSION['redcap_csrf_token'].
+        $providedCsrf = $_POST['oncore_csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+        $sessionToken = $_SESSION['oncore_csrf_token'] ?? '';
+        $redcapTokens = $_SESSION['redcap_csrf_token'] ?? null;
+        if (is_string($providedCsrf) && $providedCsrf !== '') {
+            if (is_string($sessionToken) && $sessionToken !== '' && hash_equals($sessionToken, $providedCsrf)) {
+                $isAuthorized = true;
+            } elseif (is_array($redcapTokens)) {
+                foreach ($redcapTokens as $rcToken) {
+                    if (is_string($rcToken) && $rcToken !== '' && hash_equals($rcToken, $providedCsrf)) {
+                        $isAuthorized = true;
+                        break;
+                    }
+                }
+            }
         }
     }
 }

@@ -354,8 +354,7 @@
       "key": "cron-shared-secret",
       "name": "<b>Cron Shared Secret</b> (optional) Secret header (X-OnCore-Cron-Secret) accepted by ajax/cron.php when invoked by trusted internal schedulers.",
       "required": false,
-      "type": "password",
-      "super-users-only": true
+      "type": "password"
     },
     {
       "key": "migration-in-progress",
