@@ -616,8 +616,8 @@ class Subjects extends SubjectDemographics
 
         $eventRepeats = false;
         $repeatingForms = array();
-        $q = db_query(sprintf("SELECT form_name FROM redcap_events_repeat WHERE event_id = %d", $eventId));
-        while ($r = db_fetch_assoc($q)) {
+        $q = Entities::module()->query("SELECT form_name FROM redcap_events_repeat WHERE event_id = ?", [$eventId]);
+        while ($r = $q->fetch_assoc()) {
             if ($r['form_name'] === null || $r['form_name'] === '') {
                 $eventRepeats = true;
             } else {
@@ -625,8 +625,8 @@ class Subjects extends SubjectDemographics
             }
         }
 
-        $q = db_query(sprintf("SELECT field_name FROM redcap_metadata WHERE project_id = %d ORDER BY field_order LIMIT 1", $projectId));
-        $first = db_fetch_assoc($q);
+        $q = Entities::module()->query("SELECT field_name FROM redcap_metadata WHERE project_id = ? ORDER BY field_order LIMIT 1", [$projectId]);
+        $first = $q->fetch_assoc();
         $recordIdField = $first ? $first['field_name'] : \REDCap::getRecordIdField();
 
         if (!$eventRepeats && empty($repeatingForms)) {
@@ -644,8 +644,8 @@ class Subjects extends SubjectDemographics
         $names = array_values(array_unique($names));
         if (!empty($names)) {
             $placeholders = implode(',', array_fill(0, count($names), '?'));
-            $q = db_query("SELECT field_name, form_name FROM redcap_metadata WHERE project_id = ? AND field_name IN ({$placeholders})", array_merge([$projectId], $names));
-            while ($r = db_fetch_assoc($q)) {
+            $q = Entities::module()->query("SELECT field_name, form_name FROM redcap_metadata WHERE project_id = ? AND field_name IN ({$placeholders})", array_merge([$projectId], $names));
+            while ($r = $q->fetch_assoc()) {
                 $fieldForms[$r['field_name']] = $r['form_name'];
             }
         }
@@ -685,9 +685,9 @@ class Subjects extends SubjectDemographics
         } else {
             throw new \Exception("REDCap record id or OnCore Protocol Subject Id is missing");
         }
-        $record = db_query($sql, $params);
+        $record = Entities::module()->query($sql, $params);
 
-        return db_fetch_assoc($record);
+        return $record->fetch_assoc();
 
     }
 
@@ -715,7 +715,7 @@ class Subjects extends SubjectDemographics
     public function updateLinkageEntityStatus($entityId, $status): void
     {
         $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE;
-        db_query("UPDATE `{$table}` SET `status` = ? WHERE id = ?", [(int)$status, (int)$entityId]);
+        Entities::module()->query("UPDATE `{$table}` SET `status` = ? WHERE id = ?", [(int)$status, (int)$entityId]);
     }
 
 
@@ -728,7 +728,7 @@ class Subjects extends SubjectDemographics
     public function updateLinkageREDCapRecordId($entityId, $recordId): void
     {
         $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE;
-        db_query("UPDATE `{$table}` SET `redcap_record_id` = ? WHERE id = ?", [(string)$recordId, (int)$entityId]);
+        Entities::module()->query("UPDATE `{$table}` SET `redcap_record_id` = ? WHERE id = ?", [(string)$recordId, (int)$entityId]);
     }
 
     /**
@@ -751,14 +751,14 @@ class Subjects extends SubjectDemographics
         // matched records on both redcap and oncore
         if ($redcapProjectId && $onCoreProtocolId) {
             $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE;
-            $q = db_query("SELECT * FROM `{$table}` WHERE redcap_project_id = ? AND oncore_protocol_id = ?", [(int)$redcapProjectId, (int)$onCoreProtocolId]);
+            $q = Entities::module()->query("SELECT * FROM `{$table}` WHERE redcap_project_id = ? AND oncore_protocol_id = ?", [(int)$redcapProjectId, (int)$onCoreProtocolId]);
         } else {
             throw new \Exception("No REDCap pid and OnCore Protocol Id provided");
         }
         $result = array();
         $fields = $this->getMapping()->getProjectMapping()['push'] ?: $this->getMapping()->getProjectMapping()['pull'];
-        if (db_num_rows($q) > 0) {
-            while ($row = db_fetch_assoc($q)) {
+        if ($q->num_rows > 0) {
+            while ($row = $q->fetch_assoc()) {
                 $record = array();
                 // if redcap logic filter is defined make sure redcap_record_id satisfies the logic.
                 if ($row['redcap_record_id'] && $record = $this->getREDCapRecord($row['redcap_record_id'])) {
@@ -1370,8 +1370,8 @@ class Subjects extends SubjectDemographics
 
     public function getSubjectsLock($projectId)
     {
-        $q = db_query("SELECT GET_LOCK(?, 3) AS subject_lock", [OnCoreIntegration::SUBJECTS_MYSQL_LOCK . '_' . (int)$projectId]);
-        $record = db_fetch_assoc($q);
+        $q = Entities::module()->query("SELECT GET_LOCK(?, 3) AS subject_lock", [OnCoreIntegration::SUBJECTS_MYSQL_LOCK . '_' . (int)$projectId]);
+        $record = $q->fetch_assoc();
         if (!$record['subject_lock']) {
             Entities::createLog('Subject lock is in place.');
             throw new \Exception('Another Action is currently running on this project. Please try again later!');
@@ -1381,8 +1381,8 @@ class Subjects extends SubjectDemographics
 
     public function releaseSubjectsLock($projectId)
     {
-        $q = db_query("SELECT RELEASE_LOCK(?) AS subject_lock", [OnCoreIntegration::SUBJECTS_MYSQL_LOCK . '_' . (int)$projectId]);
-        $record = db_fetch_assoc($q);
+        $q = Entities::module()->query("SELECT RELEASE_LOCK(?) AS subject_lock", [OnCoreIntegration::SUBJECTS_MYSQL_LOCK . '_' . (int)$projectId]);
+        $record = $q->fetch_assoc();
         return $record['subject_lock'];
     }
 

@@ -236,9 +236,9 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
                 $this->initiateProtocol();
 
                 //TODO ANY MORE PERFORMANT WAY TO DO THIS THAN HITTING IT EVERY ProjectSetup page?
-                $record = db_query("SELECT project_irb_number FROM redcap_projects WHERE project_id = ?", [(int)$project_id]);
+                $record = $this->query("SELECT project_irb_number FROM redcap_projects WHERE project_id = ?", [(int)$project_id]);
                 if ($record->num_rows) {
-                    $r = db_fetch_assoc($record);
+                    $r = $record->fetch_assoc();
                     $project_irb = $r["project_irb_number"];
                     $this->injectIntegrationUI($project_irb);
                 }
@@ -1300,14 +1300,14 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
     {
         $pid = (int)$pid;
         $prefix = $this->PREFIX;
-        $record = db_query(
+        $record = $this->query(
             "SELECT * FROM redcap_external_module_settings WHERE project_id = ? AND `key` = 'enabled' AND external_module_id = (SELECT external_module_id FROM redcap_external_modules WHERE directory_prefix = ?)",
             [$pid, $prefix]
         );
         if ($record->num_rows == 0) {
-            $q = db_query("SELECT external_module_id FROM redcap_external_modules WHERE directory_prefix = ?", [$prefix]);
-            $em = db_fetch_assoc($q);
-            db_query(
+            $q = $this->query("SELECT external_module_id FROM redcap_external_modules WHERE directory_prefix = ?", [$prefix]);
+            $em = $q->fetch_assoc();
+            $this->query(
                 "INSERT INTO redcap_external_module_settings VALUES (?, ?, 'enabled', 'boolean', 'true')",
                 [(int)$em['external_module_id'], $pid]
             );
@@ -1655,11 +1655,7 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
         }
 
         $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE;
-        $result = db_query("DELETE FROM `{$table}` WHERE redcap_project_id = ? AND oncore_protocol_id = ?", [(int)$redcapProjectId, (int)$onCoreProtocolId]);
-        if (!$result) {
-            throw new \Exception(db_error());
-        }
-        return $result;
+        return $this->query("DELETE FROM `{$table}` WHERE redcap_project_id = ? AND oncore_protocol_id = ?", [(int)$redcapProjectId, (int)$onCoreProtocolId]);
     }
 
 
@@ -1681,11 +1677,7 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
         }
 
         $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
-        $result = db_query("DELETE FROM `{$table}` WHERE redcap_project_id = ? AND oncore_protocol_id = ?", [(int)$redcapProjectId, (int)$onCoreProtocolId]);
-        if (!$result) {
-            throw new \Exception(db_error());
-        }
-        return $result;
+        return $this->query("DELETE FROM `{$table}` WHERE redcap_project_id = ? AND oncore_protocol_id = ?", [(int)$redcapProjectId, (int)$onCoreProtocolId]);
     }
 
     public function redcapCleanupEntityRecords()

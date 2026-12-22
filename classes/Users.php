@@ -264,11 +264,11 @@ class Users extends Clients
     public function getEntityContactRecord($contactId)
     {
         $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_ADMINS;
-        $q = db_query("SELECT * FROM `{$table}` WHERE oncore_contact_id = ?", [(string)$contactId]);
-        if (db_num_rows($q) == 0) {
+        $q = Entities::module()->query("SELECT * FROM `{$table}` WHERE oncore_contact_id = ?", [(string)$contactId]);
+        if ($q->num_rows == 0) {
             return [];
         } else {
-            $record = db_fetch_assoc($q);
+            $record = $q->fetch_assoc();
             $contact = array(
                 'email' => $record['oncore_email'],
                 'role' => $record['oncore_role'],

@@ -19,6 +19,18 @@ class Entities
 
     public $errors = '';
 
+    /** @var OnCoreIntegration */
+    private static $module;
+
+    /**
+     * The module, for its query(). Most helpers here are static and called from places that don't hold it.
+     * @return OnCoreIntegration
+     */
+    public static function module()
+    {
+        return self::$module ?? self::$module = new OnCoreIntegration();
+    }
+
     /**
      * Create log record in Entity OnCore Actions log table
      * @param $message
@@ -49,8 +61,9 @@ class Entities
                 $params = [$message, $data['url'], $data['response'], $data['type'], $now, $now];
             }
 
-            $entity = db_query($sql, $params);
-            if (!$entity) {
+            try {
+                self::module()->query($sql, $params);
+            } catch (\Exception $exception) {
                 $e = (new Entities);
                 $e->emError('Could not create log');
             }
@@ -63,8 +76,8 @@ class Entities
         // check if message was reported in last 24 hours.
         $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_API_ACTIONS_LOG;
         $sql = "SELECT * FROM `{$table}` WHERE message = ? AND created > (UNIX_TIMESTAMP() - 86400)";
-        $q = db_query($sql, [(string)$message]);
-        return db_num_rows($q) > 0 ? true : false;
+        $q = self::module()->query($sql, [(string)$message]);
+        return $q->num_rows > 0;
     }
 
     public static function createDebugLog($message, $triggerException = false, $onceDaily = false)
@@ -148,16 +161,16 @@ class Entities
         }
         $placeholders = implode(',', array_fill(0, count($columns), '?'));
         $sql = "INSERT INTO `{$tableName}` (" . implode(',', $columns) . ") VALUES ({$placeholders})";
-        $result = db_query($sql, $params);
-        if (!$result) {
+        try {
+            self::module()->query($sql, $params);
+        } catch (\Exception $exception) {
+            $this->errors = db_error() ?: $exception->getMessage();
             $e = (new Entities);
             $e->emError('Could not create entity record');
-            $this->errors = db_error();
-        } else {
-            $id = (int)db_insert_id();
-            $result = db_query("SELECT * FROM `{$tableName}` WHERE id = ?", [$id]);
-            return db_fetch_assoc($result);
+            return null;
         }
+        $id = (int)db_insert_id();
+        return self::module()->query("SELECT * FROM `{$tableName}` WHERE id = ?", [$id])->fetch_assoc();
     }
 
     public function update($table, $id, $data, $redcapProjectId = null)
@@ -185,15 +198,15 @@ class Entities
             $sql .= " AND redcap_project_id = ?";
             $params[] = (int)$redcapProjectId;
         }
-        return db_query($sql, $params);
+        return self::module()->query($sql, $params);
     }
 
     public static function getREDCapProjectLogs($pid)
     {
         $result = [];
         $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_API_ACTIONS_LOG;
-        $records = db_query("SELECT * FROM `{$table}` WHERE redcap_project_id = ?", [(int)$pid]);
-        while ($row = db_fetch_assoc($records)) {
+        $records = self::module()->query("SELECT * FROM `{$table}` WHERE redcap_project_id = ?", [(int)$pid]);
+        while ($row = $records->fetch_assoc()) {
             unset($row['redcap_project_id']);
             $row['created'] = date('m-d-Y h:i:s', $row['created']);
             $row['updated'] = date('m-d-Y h:i:s', $row['updated']);

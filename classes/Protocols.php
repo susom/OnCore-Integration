@@ -716,16 +716,16 @@ class Protocols
         }
         $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
         if ($irbNum != '') {
-            $record = db_query("SELECT * FROM `{$table}` WHERE irb_number = ? AND redcap_project_id = ? AND status = ?", [(string)$irbNum, (int)$redcapProjectId, (int)$status]);
+            $record = Entities::module()->query("SELECT * FROM `{$table}` WHERE irb_number = ? AND redcap_project_id = ? AND status = ?", [(string)$irbNum, (int)$redcapProjectId, (int)$status]);
         } else {
-            $record = db_query("SELECT * FROM `{$table}` WHERE redcap_project_id = ? AND status = ?", [(int)$redcapProjectId, (int)$status]);
+            $record = Entities::module()->query("SELECT * FROM `{$table}` WHERE redcap_project_id = ? AND status = ?", [(int)$redcapProjectId, (int)$status]);
         }
         if ($record->num_rows == 0 && $status == 0) {
             return [];
         } elseif ($record->num_rows == 0 && $status == 2) {
             return self::getOnCoreProtocolEntityRecord($redcapProjectId, $irbNum, 0);
         } else {
-            return db_fetch_assoc($record);
+            return $record->fetch_assoc();
         }
     }
 
@@ -738,7 +738,7 @@ class Protocols
     {
         $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
         $now = time();
-        db_query("UPDATE `{$table}` SET last_date_scanned = ?, updated = ? WHERE id = ?", [$now, $now, (int)$entityId]);
+        Entities::module()->query("UPDATE `{$table}` SET last_date_scanned = ?, updated = ? WHERE id = ?", [$now, $now, (int)$entityId]);
     }
 
     /**
@@ -755,7 +755,7 @@ class Protocols
         }
         $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
         $now = time();
-        db_query("UPDATE `{$table}` SET oncore_protocol_id = ?, updated = ?, last_date_scanned = ? WHERE id = ?", [(int)$protocolId, $now, $now, (int)$entityId]);
+        Entities::module()->query("UPDATE `{$table}` SET oncore_protocol_id = ?, updated = ?, last_date_scanned = ? WHERE id = ?", [(int)$protocolId, $now, $now, (int)$entityId]);
     }
 
     /**
@@ -777,7 +777,7 @@ class Protocols
             $sql .= " AND redcap_project_id = ?";
             $params[] = (int)$redcapProjectId;
         }
-        db_query($sql, $params);
+        Entities::module()->query($sql, $params);
     }
 
     /**
@@ -869,11 +869,7 @@ class Protocols
 
 
         $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
-        $result = db_query("DELETE FROM `{$table}` WHERE redcap_project_id = ?", [(int)$redcapProjectId]);
-        if (!$result) {
-            throw new \Exception(db_error());
-        }
-        return $result;
+        return Entities::module()->query("DELETE FROM `{$table}` WHERE redcap_project_id = ?", [(int)$redcapProjectId]);
     }
 
     public function autoPullFromOnCore()
