@@ -90,6 +90,7 @@
     ]
   },
   "no-auth-pages": [
+    "ajax/cron"
   ],
   "enable-ajax-logging": true,
   "auth-ajax-actions": [

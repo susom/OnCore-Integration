@@ -4,8 +4,10 @@ namespace Stanford\OnCoreIntegration;
 
 /** @var \Stanford\OnCoreIntegration\OnCoreIntegration $module */
 
+$supportUrlRaw = trim((string)$module->getSystemSetting('oncore-support-page-url'));
+$safeSystemSupportUrl = ($supportUrlRaw !== '' && preg_match('#^(https?://|/(?!/))[^\s"\'<>\\\\;]*$#i', $supportUrlRaw)) ? $supportUrlRaw : '';
 ?>
-    <input type="hidden" name="support-url" id="support-url" value="<?php echo htmlspecialchars((string)$module->getSystemSetting('oncore-support-page-url'), ENT_QUOTES, 'UTF-8') ?>">
+    <input type="hidden" name="support-url" id="support-url" value="<?php echo htmlspecialchars($safeSystemSupportUrl, ENT_QUOTES, 'UTF-8') ?>">
 
     <?php
 
@@ -1296,8 +1298,8 @@ echo '<link rel="stylesheet" href="'.APP_PATH_CSS.'bootstrap.min.css">';
 </script>
 <?php
 }catch (\Exception $e){
-    $supportUrl = (string)$module->getProjectSetting('oncore-support-page-url');
-    $safeSupportUrl = ($supportUrl !== '' && preg_match('#^(https?://|/)#i', $supportUrl)) ? htmlspecialchars($supportUrl, ENT_QUOTES, 'UTF-8') : '';
+    $supportUrl = trim((string)$module->getProjectSetting('oncore-support-page-url'));
+    $safeSupportUrl = ($supportUrl !== '' && preg_match('#^(https?://|/(?!/))[^\s"\'<>\\\\;]*$#i', $supportUrl)) ? htmlspecialchars($supportUrl, ENT_QUOTES, 'UTF-8') : '';
     ?>
     <div class="alert alert-danger"><?php echo htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . ($safeSupportUrl !== '' ? ' <a target="_blank" rel="noopener noreferrer" href="' . $safeSupportUrl . '">For more information check Oncore Support Page</a>' : '') ?></div>
 <?php

@@ -553,7 +553,7 @@ class Protocols
                         $entity = (new Entities)->create(OnCoreIntegration::ONCORE_PROTOCOLS, $data);
 
                         if ($entity) {
-                            Entities::createLog('OnCore Protocol Entity table record created for IRB: ' . $irb . '.');
+                            Entities::createLog('OnCore Protocol Entity table record created for IRB: ' . $irb . '.', false, $redcapProjectId);
                             $this->setEntityRecord($data);
 
                             // do not pull any protocol data till user approve the redcap oncore linkage.
@@ -570,19 +570,19 @@ class Protocols
                 // if entity record exists but user wants to link to a different protocol.
                 if ($oncoreProtocolId != $entity_oncore_protocol['oncore_protocol_id']) {
                     $this->updateProtocolEntityRecordProtocolId($entity_oncore_protocol['id'], $oncoreProtocolId);
-                    Entities::createLog('OnCore Protocol Id changed from ' . $entity_oncore_protocol['oncore_protocol_id'] . ' to ' . $oncoreProtocolId);
+                    Entities::createLog('OnCore Protocol Id changed from ' . $entity_oncore_protocol['oncore_protocol_id'] . ' to ' . $oncoreProtocolId, false, $redcapProjectId);
                     // get new entity record.
                     return self::getOnCoreProtocolEntityRecord($redcapProjectId, $irb);
                 } else {
                     // update last_date_scanned with current time().
                     $this->updateProtocolEntityRecordTimestamp($entity_oncore_protocol['id']);
-                    Entities::createLog('OnCore Protocol record updated for IRB: ' . $irb . '.');
+                    Entities::createLog('OnCore Protocol record updated for IRB: ' . $irb . '.', false, $redcapProjectId);
                     return $entity_oncore_protocol;
                 }
 
             }
         } else {
-            Entities::createLog('IRB ' . $irb . ' has no OnCore Protocols.');
+            Entities::createLog('IRB ' . $irb . ' has no OnCore Protocols.', false, $redcapProjectId);
         }
 
     }

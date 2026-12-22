@@ -27,7 +27,7 @@ class Entities
      * @param $type
      * @return void
      */
-    public static function createLog($message, $skip = false)
+    public static function createLog($message, $skip = false, $projectId = null)
     {
         $data = array(
             'message' => $message,
@@ -40,9 +40,10 @@ class Entities
             // use this to reduce Mysql Server Gone error.
             $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_API_ACTIONS_LOG;
             $now = time();
-            if (defined('PROJECT_ID')) {
+            $effectivePid = $projectId !== null ? (int)$projectId : (defined('PROJECT_ID') ? (int)PROJECT_ID : null);
+            if ($effectivePid !== null && $effectivePid > 0) {
                 $sql = "INSERT INTO `{$table}` (`message`, `url`, `response`, `type`, `created`, `updated`, `redcap_project_id`) VALUES (?, ?, ?, ?, ?, ?, ?)";
-                $params = [$message, $data['url'], $data['response'], $data['type'], $now, $now, (int)PROJECT_ID];
+                $params = [$message, $data['url'], $data['response'], $data['type'], $now, $now, $effectivePid];
             } else {
                 $sql = "INSERT INTO `{$table}` (`message`, `url`, `response`, `type`, `created`, `updated`) VALUES (?, ?, ?, ?, ?, ?)";
                 $params = [$message, $data['url'], $data['response'], $data['type'], $now, $now];

@@ -1430,7 +1430,7 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
                 // only link protocols
                 $protocol = Protocols::getOnCoreProtocolEntityRecord($id);
                 if (!empty($protocol) && $protocol['status'] == self::ONCORE_PROTOCOL_STATUS_YES) {
-                    $url = $this->getUrl("ajax/cron.php", true) . '&pid=' . (int)$id . '&action=redcap_only';
+                    $url = $this->getUrl("ajax/cron.php", true, true) . '&pid=' . (int)$id . '&action=redcap_only';
                     $this->getUsers()->getGuzzleClient()->get($url, array(
                         \GuzzleHttp\RequestOptions::SYNCHRONOUS => true,
                         \GuzzleHttp\RequestOptions::HEADERS => $this->buildCronHeaders(),
@@ -1466,13 +1466,13 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
                 if (!$irb) {
                     continue;
                 }
-                $url = $this->getUrl("ajax/cron.php", true) . '&pid=' . (int)$id . '&action=subjects';
+                $url = $this->getUrl("ajax/cron.php", true, true) . '&pid=' . (int)$id . '&action=subjects';
                 $this->getUsers()->getGuzzleClient()->get($url, array(
                     \GuzzleHttp\RequestOptions::SYNCHRONOUS => true,
                     \GuzzleHttp\RequestOptions::HEADERS => $this->buildCronHeaders(),
                 ));
 //                $this->emDebug("running cron for $url on project " . $project['app_title']);
-                Entities::createLog("Cron URL $url for project " . $project['app_title']);
+                Entities::createLog("Cron URL $url for project " . $project['app_title'], false, (int)$id);
             }
 
         } catch (\Exception $e) {

@@ -12,13 +12,17 @@ header('Content-Type: application/json');
 $isAuthorized = false;
 if (PHP_SAPI === 'cli') {
     $isAuthorized = true;
-} elseif (!defined('NOAUTH') && $module->isSuperUser()) {
-    $isAuthorized = true;
 } else {
     $savedSecret = $module->getSystemSetting('cron-shared-secret');
     $sentSecret = $_SERVER['HTTP_X_ONCORE_CRON_SECRET'] ?? '';
     if (is_string($savedSecret) && $savedSecret !== '' && is_string($sentSecret) && $sentSecret !== '' && hash_equals($savedSecret, $sentSecret)) {
         $isAuthorized = true;
+    } elseif (!defined('NOAUTH') && $module->isSuperUser() && (($_SERVER['REQUEST_METHOD'] ?? '') === 'POST')) {
+        $expectedCsrf = (string)$module->getCSRFToken();
+        $providedCsrf = $_POST['redcap_csrf_token'] ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? '');
+        if ($expectedCsrf !== '' && is_string($providedCsrf) && $providedCsrf !== '' && hash_equals($expectedCsrf, $providedCsrf)) {
+            $isAuthorized = true;
+        }
     }
 }
 
@@ -30,7 +34,8 @@ if (!$isAuthorized) {
 
 try {
     global $Proj;
-    $action = isset($_GET['action']) && is_string($_GET['action']) ? $_GET['action'] : '';
+    $rawAction = $_POST['action'] ?? ($_GET['action'] ?? '');
+    $action = is_string($rawAction) ? $rawAction : '';
     if (!$module->users) {
         $module->setUsers(new Users($module->getProjectId(), $module->PREFIX, null, $module->getCSRFToken()));
     }

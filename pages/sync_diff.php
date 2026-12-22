@@ -48,9 +48,13 @@ try {
     <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:600i,700,700i">
     <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Source+Sans+Pro:400,600,300,300italic,400italic">
     <link rel="stylesheet" href="<?=$stanford_uit_custom_css?>">
+    <?php
+    $supportUrlRaw = trim((string)$module->getSystemSetting('oncore-support-page-url'));
+    $safeSystemSupportUrl = ($supportUrlRaw !== '' && preg_match('#^(https?://|/(?!/))[^\s"\'<>\\\\;]*$#i', $supportUrlRaw)) ? $supportUrlRaw : '';
+    ?>
 
     <input type="hidden" name="support-url" id="support-url"
-           value="<?php echo htmlspecialchars((string)$module->getSystemSetting('oncore-support-page-url'), ENT_QUOTES, 'UTF-8') ?>">
+           value="<?php echo htmlspecialchars($safeSystemSupportUrl, ENT_QUOTES, 'UTF-8') ?>">
     <link rel="stylesheet" href="<?= $oncore_css ?>">
     <link rel="stylesheet" href="<?= $batch_css ?>">
     <link rel="stylesheet" href="<?= $notif_css ?>">
@@ -794,8 +798,8 @@ try {
     </script>
     <?php
 } catch (\Exception $e) {
-    $supportUrl = (string)$module->getProjectSetting('oncore-support-page-url');
-    $safeSupportUrl = ($supportUrl !== '' && preg_match('#^(https?://|/)#i', $supportUrl)) ? htmlspecialchars($supportUrl, ENT_QUOTES, 'UTF-8') : '';
+    $supportUrl = trim((string)$module->getProjectSetting('oncore-support-page-url'));
+    $safeSupportUrl = ($supportUrl !== '' && preg_match('#^(https?://|/(?!/))[^\s"\'<>\\\\;]*$#i', $supportUrl)) ? htmlspecialchars($supportUrl, ENT_QUOTES, 'UTF-8') : '';
     ?>
     <div class="alert alert-danger"><?php echo htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . ($safeSupportUrl !== '' ? ' <a target="_blank" rel="noopener noreferrer" href="' . $safeSupportUrl . '">For more information check Oncore Support Page</a>' : '') ?></div>
     <?php
