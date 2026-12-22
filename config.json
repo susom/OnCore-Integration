@@ -90,9 +90,6 @@
     ]
   },
   "no-auth-pages": [
-    "pages/getEmrDemographics",
-    "ajax/cron",
-    "pages/test"
   ],
   "enable-ajax-logging": true,
   "auth-ajax-actions": [
@@ -351,6 +348,13 @@
       "name": "Following Support Page link will be attached to Exception Modal. ",
       "required": false,
       "type": "text"
+    },
+    {
+      "key": "cron-shared-secret",
+      "name": "<b>Cron Shared Secret</b> (optional) Secret header (X-OnCore-Cron-Secret) accepted by ajax/cron.php when invoked by trusted internal schedulers.",
+      "required": false,
+      "type": "password",
+      "super-users-only": true
     },
     {
       "key": "migration-in-progress",

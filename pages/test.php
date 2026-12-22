@@ -6,15 +6,21 @@ use GuzzleHttp\Exception\GuzzleException;
 
 /** @var \Stanford\OnCoreIntegration\OnCoreIntegration $module */
 
+if (defined('NOAUTH') || !$module->isSuperUser()) {
+    http_response_code(403);
+    exit('Access Denied');
+}
+
 try {
     $module->onCoreAutoPullCron();
 } catch (GuzzleException $e) {
-    $response = $e->getResponse();
-    $responseBodyAsString = json_decode($response->getBody()->getContents(), true);
-    echo($responseBodyAsString['message']);
+    Entities::createException($e->getMessage());
+    http_response_code(500);
+    echo 'An error occurred while running the test.';
 } catch (\Exception $e) {
     Entities::createException($e->getMessage());
-    echo $e->getMessage();
+    http_response_code(500);
+    echo 'An error occurred while running the test.';
 }
 //$user = $module->framework->getUser();
 //$admin = $module->getUsers()->getOnCoreAdmin($user->getUsername());

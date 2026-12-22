@@ -236,8 +236,7 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
                 $this->initiateProtocol();
 
                 //TODO ANY MORE PERFORMANT WAY TO DO THIS THAN HITTING IT EVERY ProjectSetup page?
-                $sql = sprintf("SELECT project_irb_number from redcap_projects WHERE project_id = %s ", db_escape($project_id));
-                $record = db_query($sql);
+                $record = db_query("SELECT project_irb_number FROM redcap_projects WHERE project_id = ?", [(int)$project_id]);
                 if ($record->num_rows) {
                     $r = db_fetch_assoc($record);
                     $project_irb = $r["project_irb_number"];
@@ -876,11 +875,17 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
     public function integrateOnCoreProject($entityId, $integrate = false)
     {
         $this->initiateProtocol();
+        $projectId = (int)$this->getProjectId();
+        $entityId = (int)$entityId;
+        if ($entityId <= 0 || $projectId <= 0) {
+            throw new \Exception('Invalid entity or project ID.');
+        }
         $setStatus = $integrate ? self::ONCORE_PROTOCOL_STATUS_YES : self::ONCORE_PROTOCOL_STATUS_NO;
-        $this->getProtocols()->updateProtocolEntityRecordStatus($entityId, $setStatus);
-        // if user is unlinking protocol delete all linkage records.
-        if ($setStatus == self::ONCORE_PROTOCOL_STATUS_NO) {
-            $this->deleteLinkageRecords($this->getProtocols()->getEntityRecord()['redcap_project_id'], $this->getProtocols()->getEntityRecord()['oncore_protocol_id']);
+        $this->getProtocols()->updateProtocolEntityRecordStatus($entityId, $setStatus, $projectId);
+        // if user is unlinking protocol delete all linkage records only if entity belongs to this project.
+        $currentEntity = $this->getProtocols()->getEntityRecord();
+        if ($setStatus == self::ONCORE_PROTOCOL_STATUS_NO && !empty($currentEntity) && (int)$currentEntity['id'] === $entityId && (int)$currentEntity['redcap_project_id'] === $projectId) {
+            $this->deleteLinkageRecords($currentEntity['redcap_project_id'], $currentEntity['oncore_protocol_id']);
         }
         return $integrate;
     }
@@ -1206,7 +1211,7 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
     public function updateLinkage($entity_record_id, $data)
     {
         $this->initiateProtocol();
-        $this->getProtocols()->getSubjects()->updateLinkageRecord($entity_record_id, $data);
+        $this->getProtocols()->getSubjects()->updateLinkageRecord((int)$entity_record_id, $data, (int)$this->getProjectId());
         return;
     }
 
@@ -1293,21 +1298,33 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
 
     public function enableExternalModuleForREDCapProject($pid)
     {
+        $pid = (int)$pid;
         $prefix = $this->PREFIX;
-        $sql = sprintf("SELECT * from redcap_external_module_settings WHERE project_id = %s AND `key` = 'enabled' AND external_module_id = (SELECT external_module_id FROM redcap_external_modules WHERE directory_prefix = '%s')", db_escape($pid), db_escape($prefix));
-        $record = db_query($sql);
+        $record = db_query(
+            "SELECT * FROM redcap_external_module_settings WHERE project_id = ? AND `key` = 'enabled' AND external_module_id = (SELECT external_module_id FROM redcap_external_modules WHERE directory_prefix = ?)",
+            [$pid, $prefix]
+        );
         if ($record->num_rows == 0) {
-            //$sql = db_query("SELECT external_module_id FROM redcap_external_modules WHERE directory_prefix = '$prefix'");
-            $sql = sprintf("SELECT external_module_id FROM redcap_external_modules WHERE directory_prefix = '%s'", db_escape($prefix));
-            $q = db_query($sql);
+            $q = db_query("SELECT external_module_id FROM redcap_external_modules WHERE directory_prefix = ?", [$prefix]);
             $em = db_fetch_assoc($q);
-            $in_sql = sprintf("INSERT INTO redcap_external_module_settings VALUES (%s, %s, 'enabled', 'boolean', 'true')", db_escape($em['external_module_id']), db_escape($pid));
-            db_query($in_sql);
+            db_query(
+                "INSERT INTO redcap_external_module_settings VALUES (?, ?, 'enabled', 'boolean', 'true')",
+                [(int)$em['external_module_id'], $pid]
+            );
             return true;
         } else {
             // either EM is enabled or disabled and no action needed.
             return false;
         }
+    }
+
+    private function buildCronHeaders(): array
+    {
+        $cronSecret = $this->getSystemSetting('cron-shared-secret');
+        if (is_string($cronSecret) && $cronSecret !== '') {
+            return ['X-OnCore-Cron-Secret' => $cronSecret];
+        }
+        return [];
     }
 
     public function onCoreProtocolsScanCron()
@@ -1334,7 +1351,7 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
                 }
 
                 // check if irb has a protocol in oncore.
-                $response = $this->getUsers()->get('protocolManagementDetails?irbNo=' . $irb);
+                $response = $this->getUsers()->get('protocolManagementDetails?irbNo=' . rawurlencode((string)$irb));
 
                 if ($response->getStatusCode() < 300) {
                     $data = json_decode($response->getBody(), true);
@@ -1342,11 +1359,13 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
                         // if no protocol do nothing
                         continue;
                     } else {
-                        // enable oncore EM for that project. then run the cron.
+                        // enable oncore EM for that project. then run protocol scan in-process.
                         $this->enableExternalModuleForREDCapProject($id);
-                        $url = $this->getUrl("ajax/cron.php", true, true) . '&pid=' . $id . '&action=protocols';
-                        $this->getUsers()->getGuzzleClient()->get($url, array(\GuzzleHttp\RequestOptions::SYNCHRONOUS => true));
-                        $this->emDebug("running cron for $url on project " . $project['app_title']);
+                        if (count($data) === 1 && !empty($data[0]['protocolId'])) {
+                            $protocolsHelper = new Protocols($this->getUsers(), null);
+                            $protocolsHelper->processCron($id, $irb, $data[0]['protocolId'], $this->getDefinedLibraries());
+                            $this->emDebug("processed protocol scan in-process for project " . $id);
+                        }
                     }
                 }
             }
@@ -1378,10 +1397,14 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
             $this->setUsers(new Users($this->getProjectId(), $this->PREFIX, USERID, $this->getCSRFToken()));
         }
 
+        $headers = $this->buildCronHeaders();
         while ($project = $projects->fetch_assoc()) {
-            $id = $project['project_id'];
+            $id = (int)$project['project_id'];
             $url = $this->getUrl("ajax/cron.php", true, true) . '&pid=' . $id . '&action=auto_pull';
-            $this->getUsers()->getGuzzleClient()->get($url, array(\GuzzleHttp\RequestOptions::SYNCHRONOUS => true));
+            $this->getUsers()->getGuzzleClient()->get($url, array(
+                \GuzzleHttp\RequestOptions::SYNCHRONOUS => true,
+                \GuzzleHttp\RequestOptions::HEADERS => $headers,
+            ));
             $this->emDebug("running cron for $url on project " . $project['app_title']);
         }
     }
@@ -1407,8 +1430,11 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
                 // only link protocols
                 $protocol = Protocols::getOnCoreProtocolEntityRecord($id);
                 if (!empty($protocol) && $protocol['status'] == self::ONCORE_PROTOCOL_STATUS_YES) {
-                    $url = $this->getUrl("ajax/cron.php", true) . '&pid=' . $id . '&action=redcap_only';
-                    $this->getUsers()->getGuzzleClient()->get($url, array(\GuzzleHttp\RequestOptions::SYNCHRONOUS => true));
+                    $url = $this->getUrl("ajax/cron.php", true) . '&pid=' . (int)$id . '&action=redcap_only';
+                    $this->getUsers()->getGuzzleClient()->get($url, array(
+                        \GuzzleHttp\RequestOptions::SYNCHRONOUS => true,
+                        \GuzzleHttp\RequestOptions::HEADERS => $this->buildCronHeaders(),
+                    ));
                     $this->emDebug("running cron for $url on project " . $project['app_title']);
                 }
 
@@ -1440,8 +1466,11 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
                 if (!$irb) {
                     continue;
                 }
-                $url = $this->getUrl("ajax/cron.php", true) . '&pid=' . $id . '&action=subjects';
-                $this->getUsers()->getGuzzleClient()->get($url, array(\GuzzleHttp\RequestOptions::SYNCHRONOUS => true));
+                $url = $this->getUrl("ajax/cron.php", true) . '&pid=' . (int)$id . '&action=subjects';
+                $this->getUsers()->getGuzzleClient()->get($url, array(
+                    \GuzzleHttp\RequestOptions::SYNCHRONOUS => true,
+                    \GuzzleHttp\RequestOptions::HEADERS => $this->buildCronHeaders(),
+                ));
 //                $this->emDebug("running cron for $url on project " . $project['app_title']);
                 Entities::createLog("Cron URL $url for project " . $project['app_title']);
             }
@@ -1625,8 +1654,8 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
             throw new \Exception('REDCap Project Id is missing');
         }
 
-        $sql = sprintf("DELETE FROM %s WHERE redcap_project_id = %s AND oncore_protocol_id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE), db_escape($redcapProjectId), db_escape($onCoreProtocolId));
-        $result = db_query($sql);
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE;
+        $result = db_query("DELETE FROM `{$table}` WHERE redcap_project_id = ? AND oncore_protocol_id = ?", [(int)$redcapProjectId, (int)$onCoreProtocolId]);
         if (!$result) {
             throw new \Exception(db_error());
         }
@@ -1651,8 +1680,8 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
             throw new \Exception('Oncore Protocol Id is missing');
         }
 
-        $sql = sprintf("DELETE FROM %s WHERE redcap_project_id = %s AND oncore_protocol_id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS), db_escape($redcapProjectId), db_escape($onCoreProtocolId));
-        $result = db_query($sql);
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
+        $result = db_query("DELETE FROM `{$table}` WHERE redcap_project_id = ? AND oncore_protocol_id = ?", [(int)$redcapProjectId, (int)$onCoreProtocolId]);
         if (!$result) {
             throw new \Exception(db_error());
         }
@@ -2001,16 +2030,16 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
                         break;
                     case "excludeSubject":
                         //flips excludes flag on entitry record
-                        $entity_record_id = htmlentities($payload["entity_record_id"], ENT_QUOTES);
-                        $result = $entity_record_id ?: null;
+                        $entity_record_id = filter_var($payload["entity_record_id"] ?? null, FILTER_VALIDATE_INT);
+                        $result = ($entity_record_id && $entity_record_id > 0) ? (int)$entity_record_id : null;
                         if ($result) {
                             $this->updateLinkage($result, array("excluded" => 1));
                         }
                         break;
                     case "includeSubject":
                         //flips excludes flag on entitry record
-                        $entity_record_id = htmlentities($payload["entity_record_id"], ENT_QUOTES);
-                        $result = $entity_record_id ?: null;
+                        $entity_record_id = filter_var($payload["entity_record_id"] ?? null, FILTER_VALIDATE_INT);
+                        $result = ($entity_record_id && $entity_record_id > 0) ? (int)$entity_record_id : null;
                         if ($result) {
                             $this->updateLinkage($result, array("excluded" => 0));
                         }
@@ -2018,10 +2047,13 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
 
                     case "approveIntegrateOncore":
                         //integrate oncore project(s)!!
-                        $entity_record_id = !empty($payload["entity_record_id"]) ? filter_var($payload["entity_record_id"], FILTER_SANITIZE_NUMBER_INT) : null;
+                        $entity_record_id = filter_var($payload["entity_record_id"] ?? null, FILTER_VALIDATE_INT);
+                        if (!$entity_record_id || $entity_record_id <= 0) {
+                            throw new \Exception('Invalid entity record ID.');
+                        }
                         $protocol_status = !empty($payload["protocol_status"]) ? htmlspecialchars($payload["protocol_status"]) : null;
                         $protocol_num = !empty($payload["protocol_num"]) ? htmlspecialchars($payload["protocol_num"]) : null;
-                        $oncore_protocol_id = !empty($payload["oncore_protocol_id"]) ? htmlspecialchars($payload["oncore_protocol_id"]) : null;
+                        $oncore_protocol_id = !empty($payload["oncore_protocol_id"]) ? (string)$payload["oncore_protocol_id"] : '';
 
                         $protocol = $this->getProtocols()->getOnCoreProtocolsViaID($oncore_protocol_id);
 
@@ -2030,14 +2062,14 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
                             throw new \Exception("" . $protocol_num . " status '" . $protocol_status . "' is not part of allowed statuses");
                         }
 
-                        $integrate = !empty($payload["integrate"]) ? filter_var($payload["integrate"], FILTER_SANITIZE_NUMBER_INT) : null;
-                        $result = $this->integrateOnCoreProject($entity_record_id, $integrate);
+                        $integrate = filter_var($payload["integrate"] ?? null, FILTER_VALIDATE_INT);
+                        $result = $this->integrateOnCoreProject((int)$entity_record_id, $integrate ? (int)$integrate : 0);
                         break;
 
                     case "integrateOnCore":
                         if (isset($payload['irb']) && $payload['irb'] != '' && isset($payload['oncore_protocol_id']) && $payload['oncore_protocol_id'] != '') {
-                            $irb = htmlspecialchars($payload['irb']);
-                            $oncoreProtocolId = htmlspecialchars($payload['oncore_protocol_id']);
+                            $irb = (string)$payload['irb'];
+                            $oncoreProtocolId = (string)$payload['oncore_protocol_id'];
                             $protocol = $this->getProtocols()->getOnCoreProtocolsViaID($oncoreProtocolId);
                             $status = $this->verifyProtocolStatusAllowedToPush($protocol);
                             if (!$status) {
@@ -2291,7 +2323,10 @@ class OnCoreIntegration extends \ExternalModules\AbstractExternalModule
         } else {
             while ($record = db_fetch_assoc($records)) {
                 try {
-                    $response = $this->getUsers()->get('subjectDemographics/' . $record['subjectDemographicsId']);
+                    if (!ctype_digit((string)$record['subjectDemographicsId'])) {
+                        continue;
+                    }
+                    $response = $this->getUsers()->get('subjectDemographics/' . rawurlencode((string)$record['subjectDemographicsId']));
                     if ($response->getStatusCode() < 300) {
                         $data = json_decode($response->getBody(), true);
                         if (empty($data)) {

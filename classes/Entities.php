@@ -38,22 +38,20 @@ class Entities
 
         if (!$skip) {
             // use this to reduce Mysql Server Gone error.
+            $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_API_ACTIONS_LOG;
+            $now = time();
             if (defined('PROJECT_ID')) {
-                $sql = sprintf("INSERT INTO %s (message, url, response, type, created, updated, redcap_project_id) VALUES ('%s', '%s', '%s', '%s', '%s', '%s', '%s')", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_API_ACTIONS_LOG), db_escape($message), db_escape($data['url']), db_escape($data['response']), db_escape($data['type']), db_escape(time()), db_escape(time()), db_escape(PROJECT_ID));
+                $sql = "INSERT INTO `{$table}` (`message`, `url`, `response`, `type`, `created`, `updated`, `redcap_project_id`) VALUES (?, ?, ?, ?, ?, ?, ?)";
+                $params = [$message, $data['url'], $data['response'], $data['type'], $now, $now, (int)PROJECT_ID];
             } else {
-                $sql = sprintf("INSERT INTO %s (message, url, response, type, created, updated) VALUES ('%s', '%s', '%s', '%s', '%s', '%s')", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_API_ACTIONS_LOG), db_escape($message), db_escape($data['url']), db_escape($data['response']), db_escape($data['type']), db_escape(time()), db_escape(time()));
+                $sql = "INSERT INTO `{$table}` (`message`, `url`, `response`, `type`, `created`, `updated`) VALUES (?, ?, ?, ?, ?, ?)";
+                $params = [$message, $data['url'], $data['response'], $data['type'], $now, $now];
             }
 
-
-            //$entity = (new Entities)->create(OnCoreIntegration::ONCORE_REDCAP_API_ACTIONS_LOG, $data);
-            $entity = db_query($sql);
+            $entity = db_query($sql, $params);
             if (!$entity) {
-                //\REDCap::logEvent('Could not create log');
-
-
                 $e = (new Entities);
                 $e->emError('Could not create log');
-                //$e->emLog($data);
             }
         }
 
@@ -62,8 +60,9 @@ class Entities
     public static function wasLogReportedToday($message)
     {
         // check if message was reported in last 24 hours.
-        $sql = sprintf("SELECT * FROM redcap_entity_oncore_redcap_api_actions_log WHERE message = '%s' and created >  (UNIX_TIMESTAMP() - 86400)", db_escape($message));
-        $q = db_query($sql);
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_API_ACTIONS_LOG;
+        $sql = "SELECT * FROM `{$table}` WHERE message = ? AND created > (UNIX_TIMESTAMP() - 86400)";
+        $q = db_query($sql, [(string)$message]);
         return db_num_rows($q) > 0 ? true : false;
     }
 
@@ -106,98 +105,93 @@ class Entities
         self::createLog('EXCEPTION: ' . $message);
     }
 
-    public function create($table, $data)
+    private function resolveTable($table)
     {
-        $data['created'] = time();
-        $data['updated'] = time();
-        $keys_text = implode(',', array_keys($data));
-        $fmt = trim(str_repeat("'%s',", count($data)), ',');
         switch ($table) {
             case OnCoreIntegration::ONCORE_PROTOCOLS:
-                $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
-                break;
+                return OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
             case OnCoreIntegration::ONCORE_SUBJECTS:
-                $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_SUBJECTS;
-                break;
+                return OnCoreIntegration::REDCAP_ENTITY_ONCORE_SUBJECTS;
             case OnCoreIntegration::ONCORE_REDCAP_RECORD_LINKAGE:
-                $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE;
-                break;
+                return OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE;
             case OnCoreIntegration::ONCORE_ADMINS:
-                $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_ADMINS;
-                break;
+                return OnCoreIntegration::REDCAP_ENTITY_ONCORE_ADMINS;
             default:
                 throw new \Exception($table . ' is not recognized!');
         }
-        $temp = array();
-        $temp[] = db_escape($table);
-        foreach ($data as $item) {
+    }
+
+    private function validateIdentifier($identifier)
+    {
+        if (!is_string($identifier) || !preg_match('/^[a-zA-Z0-9_]+$/', $identifier)) {
+            throw new \InvalidArgumentException('Invalid SQL identifier.');
+        }
+        return $identifier;
+    }
+
+    public function create($table, $data)
+    {
+        $tableName = $this->validateIdentifier($this->resolveTable($table));
+        $data['created'] = time();
+        $data['updated'] = time();
+
+        $columns = [];
+        $params = [];
+        foreach ($data as $key => $item) {
+            $columns[] = '`' . $this->validateIdentifier($key) . '`';
             if (is_array($item)) {
-                $t = json_encode($item, JSON_THROW_ON_ERROR);
-                $temp[] = $t;
+                $params[] = json_encode($item, JSON_THROW_ON_ERROR);
             } else {
-                $temp[] = db_escape($item);
+                $params[] = $item;
             }
         }
-        $sql = vsprintf('INSERT INTO %s (' . $keys_text . ') VALUES (' . $fmt . ')', $temp);
-        $result = db_query(str_replace("\\", '', db_escape($sql)));
+        $placeholders = implode(',', array_fill(0, count($columns), '?'));
+        $sql = "INSERT INTO `{$tableName}` (" . implode(',', $columns) . ") VALUES ({$placeholders})";
+        $result = db_query($sql, $params);
         if (!$result) {
-            //\REDCap::logEvent('Could not create log');
             $e = (new Entities);
-            $e->emError('Could not create log');
-            //$e->emLog($data);
+            $e->emError('Could not create entity record');
             $this->errors = db_error();
         } else {
-            $id = db_insert_id();
-            $sql = sprintf("SELECT * FROM %s WHERE id = %s", db_escape($table), db_escape($id));
-            $result = db_query($sql);
+            $id = (int)db_insert_id();
+            $result = db_query("SELECT * FROM `{$tableName}` WHERE id = ?", [$id]);
             return db_fetch_assoc($result);
         }
     }
 
-    public function update($table, $id, $data)
+    public function update($table, $id, $data, $redcapProjectId = null)
     {
+        $tableName = $this->validateIdentifier($this->resolveTable($table));
+        $id = (int)$id;
+        if ($id <= 0) {
+            return false;
+        }
         $data['updated'] = time();
-        $fmt = '';
-        foreach ($data as $key => $value) {
-            $fmt .= "$key = '%s',";
-        }
-        $fmt = rtrim($fmt, ',');
-        switch ($table) {
-            case OnCoreIntegration::ONCORE_PROTOCOLS:
-                $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_PROTOCOLS;
-                break;
-            case OnCoreIntegration::ONCORE_SUBJECTS:
-                $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_SUBJECTS;
-                break;
-            case OnCoreIntegration::ONCORE_REDCAP_RECORD_LINKAGE:
-                $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE;
-                break;
-            case OnCoreIntegration::ONCORE_ADMINS:
-                $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_ADMINS;
-            default:
-                throw new \Exception($table . ' is not recognized!');
-        }
-        $temp = array();
-        $temp[] = db_escape($table);
-        foreach ($data as $item) {
+
+        $assignments = [];
+        $params = [];
+        foreach ($data as $key => $item) {
+            $assignments[] = '`' . $this->validateIdentifier($key) . '` = ?';
             if (is_array($item)) {
-                $t = json_encode($item, JSON_THROW_ON_ERROR);
-                $temp[] = $t;
+                $params[] = json_encode($item, JSON_THROW_ON_ERROR);
             } else {
-                $temp[] = db_escape($item);
+                $params[] = $item;
             }
         }
-        $temp[] = db_escape($id);
-        $sql = vsprintf('UPDATE %s SET ' . $fmt . ' WHERE id = %s', $temp);
-        $result = db_query(str_replace("\\", '', db_escape($sql)));
-        return $result;
+        $sql = "UPDATE `{$tableName}` SET " . implode(',', $assignments) . " WHERE id = ?";
+        $params[] = $id;
+        if ($redcapProjectId !== null) {
+            $sql .= " AND redcap_project_id = ?";
+            $params[] = (int)$redcapProjectId;
+        }
+        return db_query($sql, $params);
     }
 
     public static function getREDCapProjectLogs($pid)
     {
         $result = [];
-        $sql = sprintf("SELECT * FROM %s WHERE redcap_project_id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_API_ACTIONS_LOG), db_escape($pid));
-        $records = db_query($sql);
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_API_ACTIONS_LOG;
+        $records = db_query("SELECT * FROM `{$table}` WHERE redcap_project_id = ?", [(int)$pid]);
         while ($row = db_fetch_assoc($records)) {
             unset($row['redcap_project_id']);
             $row['created'] = date('m-d-Y h:i:s', $row['created']);

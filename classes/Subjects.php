@@ -105,7 +105,7 @@ class Subjects extends SubjectDemographics
             try {
 
                 // Put togther the URL with the info needed to process the rrequest
-                $url .= "&mrns=" . implode(',', $mrns);
+                $url .= "&mrns=" . implode(',', array_map('rawurlencode', array_map('strval', $mrns)));
 
 
                 // Make the API call
@@ -304,8 +304,14 @@ class Subjects extends SubjectDemographics
                             $result[] = array('id' => $id, 'record' => $record);
                         } elseif ($record[$redcapEventId][$protocolSubjectIdField] == '') {
                             // if protocolSubjectId is empty for current record then try to use getData to get different record with same mrn and projectSubjectId
+                            if (!preg_match('/^[a-zA-Z0-9_]+$/', (string)$protocolSubjectIdField)
+                                || !preg_match('/^[a-zA-Z0-9_]+$/', (string)$redcapMRNField)
+                                || !preg_match('/^[a-zA-Z0-9_.-]+$/', (string)$protocolSubjectId)
+                                || !preg_match('/^[a-zA-Z0-9_.-]+$/', (string)$mrn)) {
+                                throw new \Exception("Invalid identifier or value for MRN/protocolSubjectId lookup.");
+                            }
                             $param = [
-                                'filterLogic' => "[$protocolSubjectIdField] = $protocolSubjectId && [$redcapMRNField] = $mrn",
+                                'filterLogic' => "[$protocolSubjectIdField] = \"$protocolSubjectId\" and [$redcapMRNField] = \"$mrn\"",
                                 'events' => $redcapEventId,
                                 'return_format' => 'array'
                             ];
@@ -401,11 +407,11 @@ class Subjects extends SubjectDemographics
                 $this->onCoreProtocolSubjects = [];
                 $this->oncoreProtocolSubjectsLoaded = false;
             } else {
-                if (!$protocolId || $protocolId == '') {
-                    throw new \Exception("No Protocol Provided");
+                if (!$protocolId || !ctype_digit((string)$protocolId)) {
+                    throw new \Exception("Invalid or missing Protocol ID");
                 }
 
-                $response = $this->getUser()->get('protocolSubjects?protocolId=' . $protocolId);
+                $response = $this->getUser()->get('protocolSubjects?protocolId=' . rawurlencode((string)$protocolId));
 
                 if ($response->getStatusCode() < 300) {
                     $subjects = json_decode($response->getBody(), true);
@@ -633,10 +639,12 @@ class Subjects extends SubjectDemographics
             if (in_array($field, array($recordIdField, 'redcap_event_name', 'redcap_repeat_instrument', 'redcap_repeat_instance'), true)) {
                 continue;
             }
-            $names[] = "'" . db_escape(preg_replace('/___.*$/', '', $field)) . "'";
+            $names[] = preg_replace('/___.*$/', '', $field);
         }
+        $names = array_values(array_unique($names));
         if (!empty($names)) {
-            $q = db_query(sprintf("SELECT field_name, form_name FROM redcap_metadata WHERE project_id = %d AND field_name IN (%s)", $projectId, implode(',', array_unique($names))));
+            $placeholders = implode(',', array_fill(0, count($names), '?'));
+            $q = db_query("SELECT field_name, form_name FROM redcap_metadata WHERE project_id = ? AND field_name IN ({$placeholders})", array_merge([$projectId], $names));
             while ($r = db_fetch_assoc($q)) {
                 $fieldForms[$r['field_name']] = $r['form_name'];
             }
@@ -664,21 +672,20 @@ class Subjects extends SubjectDemographics
             throw new \Exception("No OnCore protocol provided");
         }
 
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE;
         if ($redcapRecordId && $onCoreProtocolSubjectId) {
-            //            $sql = "SELECT * from " . OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE . " WHERE redcap_record_id = $redcapRecordId and oncore_protocol_subject_id = $onCoreProtocolSubjectId and redcap_project_id = $redcapProjectId AND oncore_protocol_id = $onCoreProtocolId";
-            $sql = sprintf("SELECT * from %s WHERE redcap_record_id = '%s' and oncore_protocol_subject_id = %s and redcap_project_id = %s AND oncore_protocol_id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE), db_escape($redcapRecordId), db_escape($onCoreProtocolSubjectId), db_escape($redcapProjectId), db_escape($onCoreProtocolId));
+            $sql = "SELECT * FROM `{$table}` WHERE redcap_record_id = ? AND oncore_protocol_subject_id = ? AND redcap_project_id = ? AND oncore_protocol_id = ?";
+            $params = [(string)$redcapRecordId, (int)$onCoreProtocolSubjectId, (int)$redcapProjectId, (int)$onCoreProtocolId];
         } elseif ($redcapRecordId) {
-            //$sql = "SELECT * from " . OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE . " WHERE redcap_record_id = $redcapRecordId and redcap_project_id = $redcapProjectId AND oncore_protocol_id = $onCoreProtocolId";
-            $sql = sprintf("SELECT * from %s WHERE redcap_record_id = '%s'  and redcap_project_id = %s AND oncore_protocol_id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE), db_escape($redcapRecordId), db_escape($redcapProjectId), db_escape($onCoreProtocolId));
-
+            $sql = "SELECT * FROM `{$table}` WHERE redcap_record_id = ? AND redcap_project_id = ? AND oncore_protocol_id = ?";
+            $params = [(string)$redcapRecordId, (int)$redcapProjectId, (int)$onCoreProtocolId];
         } elseif ($onCoreProtocolSubjectId) {
-            //$sql = "SELECT * from " . OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE . " WHERE oncore_protocol_subject_id = $onCoreProtocolSubjectId and redcap_project_id = $redcapProjectId AND oncore_protocol_id = $onCoreProtocolId";
-            $sql = sprintf("SELECT * from %s WHERE  oncore_protocol_subject_id = %s and redcap_project_id = %s AND oncore_protocol_id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE), db_escape($onCoreProtocolSubjectId), db_escape($redcapProjectId), db_escape($onCoreProtocolId));
-
+            $sql = "SELECT * FROM `{$table}` WHERE oncore_protocol_subject_id = ? AND redcap_project_id = ? AND oncore_protocol_id = ?";
+            $params = [(int)$onCoreProtocolSubjectId, (int)$redcapProjectId, (int)$onCoreProtocolId];
         } else {
             throw new \Exception("REDCap record id or OnCore Protocol Subject Id is missing");
         }
-        $record = db_query($sql);
+        $record = db_query($sql, $params);
 
         return db_fetch_assoc($record);
 
@@ -691,12 +698,11 @@ class Subjects extends SubjectDemographics
      * @return void
      * @throws Exception
      */
-    public function updateLinkageRecord($id, $data)
+    public function updateLinkageRecord($id, $data, $redcapProjectId = null)
     {
-        #$entity = (new Entities)->getFactory()->getInstance(OnCoreIntegration::ONCORE_REDCAP_RECORD_LINKAGE, $id);
-        $entity = (new Entities)->update(OnCoreIntegration::ONCORE_REDCAP_RECORD_LINKAGE, $id, $data);
+        $entity = (new Entities)->update(OnCoreIntegration::ONCORE_REDCAP_RECORD_LINKAGE, $id, $data, $redcapProjectId);
         if (!$entity) {
-            throw new \Exception(implode(',', $entity->errors));
+            throw new \Exception('Failed to update linkage record.');
         }
     }
 
@@ -708,8 +714,8 @@ class Subjects extends SubjectDemographics
      */
     public function updateLinkageEntityStatus($entityId, $status): void
     {
-        $sql = sprintf("UPDATE %s set `status` = '%s' WHERE id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE), db_escape($status), db_escape($entityId));
-        db_query($sql);
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE;
+        db_query("UPDATE `{$table}` SET `status` = ? WHERE id = ?", [(int)$status, (int)$entityId]);
     }
 
 
@@ -721,8 +727,8 @@ class Subjects extends SubjectDemographics
      */
     public function updateLinkageREDCapRecordId($entityId, $recordId): void
     {
-        $sql = sprintf("UPDATE %s set `redcap_record_id` = '%s' WHERE id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE), db_escape($recordId), db_escape($entityId));
-        db_query($sql);
+        $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE;
+        db_query("UPDATE `{$table}` SET `redcap_record_id` = ? WHERE id = ?", [(string)$recordId, (int)$entityId]);
     }
 
     /**
@@ -744,14 +750,12 @@ class Subjects extends SubjectDemographics
     {
         // matched records on both redcap and oncore
         if ($redcapProjectId && $onCoreProtocolId) {
-            // $sql = "SELECT * from " . OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE . " WHERE redcap_project_id = $redcapProjectId AND oncore_protocol_id = $onCoreProtocolId";
-            $sql = sprintf("SELECT * from %s WHERE  redcap_project_id = %s AND oncore_protocol_id = %s", db_escape(OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE), db_escape($redcapProjectId), db_escape($onCoreProtocolId));
-
+            $table = OnCoreIntegration::REDCAP_ENTITY_ONCORE_REDCAP_RECORD_LINKAGE;
+            $q = db_query("SELECT * FROM `{$table}` WHERE redcap_project_id = ? AND oncore_protocol_id = ?", [(int)$redcapProjectId, (int)$onCoreProtocolId]);
         } else {
             throw new \Exception("No REDCap pid and OnCore Protocol Id provided");
         }
         $result = array();
-        $q = db_query($sql);
         $fields = $this->getMapping()->getProjectMapping()['push'] ?: $this->getMapping()->getProjectMapping()['pull'];
         if (db_num_rows($q) > 0) {
             while ($row = db_fetch_assoc($q)) {
@@ -1366,8 +1370,7 @@ class Subjects extends SubjectDemographics
 
     public function getSubjectsLock($projectId)
     {
-        $sql = sprintf("SELECT GET_LOCK('%s', 3) as subject_lock", db_escape(OnCoreIntegration::SUBJECTS_MYSQL_LOCK . '_' . $projectId));
-        $q = db_query($sql);
+        $q = db_query("SELECT GET_LOCK(?, 3) AS subject_lock", [OnCoreIntegration::SUBJECTS_MYSQL_LOCK . '_' . (int)$projectId]);
         $record = db_fetch_assoc($q);
         if (!$record['subject_lock']) {
             Entities::createLog('Subject lock is in place.');
@@ -1378,8 +1381,7 @@ class Subjects extends SubjectDemographics
 
     public function releaseSubjectsLock($projectId)
     {
-        $sql = sprintf("SELECT RELEASE_LOCK('%s') as subject_lock", db_escape(OnCoreIntegration::SUBJECTS_MYSQL_LOCK . '_' . $projectId));
-        $q = db_query($sql);
+        $q = db_query("SELECT RELEASE_LOCK(?) AS subject_lock", [OnCoreIntegration::SUBJECTS_MYSQL_LOCK . '_' . (int)$projectId]);
         $record = db_fetch_assoc($q);
         return $record['subject_lock'];
     }
