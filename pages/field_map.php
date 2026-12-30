@@ -4,8 +4,10 @@ namespace Stanford\OnCoreIntegration;
 
 /** @var \Stanford\OnCoreIntegration\OnCoreIntegration $module */
 
+$supportUrlRaw = trim((string)$module->getSystemSetting('oncore-support-page-url'));
+$safeSystemSupportUrl = ($supportUrlRaw !== '' && preg_match('#^(https?://|/(?!/))[^\s"\'<>\\\\;]*$#i', $supportUrlRaw)) ? $supportUrlRaw : '';
 ?>
-    <input type="hidden" name="support-url" id="support-url" value="<?php echo $module->getSystemSetting('oncore-support-page-url') ?>">
+    <input type="hidden" name="support-url" id="support-url" value="<?php echo htmlspecialchars($safeSystemSupportUrl, ENT_QUOTES, 'UTF-8') ?>">
 
     <?php
 
@@ -41,10 +43,15 @@ $protocol_full = $module->getIntegratedProtocol();
 
 if ($protocol_full) {
     $protocol = $protocol_full["protocol"];
+    $irbNoEsc = htmlspecialchars((string)$protocol_full["irbNo"], ENT_QUOTES, 'UTF-8');
+    $titleEsc = htmlspecialchars((string)$protocol["title"], ENT_QUOTES, 'UTF-8');
+    $protocolIdEsc = htmlspecialchars((string)$protocol["protocolId"], ENT_QUOTES, 'UTF-8');
+    $libraryEsc = htmlspecialchars((string)$protocol["library"], ENT_QUOTES, 'UTF-8');
+    $statusEsc = htmlspecialchars((string)$protocol["protocolStatus"], ENT_QUOTES, 'UTF-8');
     $linked_protocol[] = "<div class='linked_protocol'>";
-    $linked_protocol[] = "<b>Linked Protocol : </b> <span>IRB #{$protocol_full["irbNo"]} {$protocol["title"]} #{$protocol["protocolId"]}</span><br>";
-    $linked_protocol[] = "<b>Library : </b> <span>{$protocol["library"]}</span><br>";
-    $linked_protocol[] = "<b>Status : </b> <span>{$protocol["protocolStatus"]}</span><br/>";
+    $linked_protocol[] = "<b>Linked Protocol : </b> <span>IRB #{$irbNoEsc} {$titleEsc} #{$protocolIdEsc}</span><br>";
+    $linked_protocol[] = "<b>Library : </b> <span>{$libraryEsc}</span><br>";
+    $linked_protocol[] = "<b>Status : </b> <span>{$statusEsc}</span><br/>";
     $linked_protocol[] = "</div>";
 }
 $linked_protocol = implode("\r\n", $linked_protocol);
@@ -85,14 +92,15 @@ foreach ($oncore_props as $field => $props) {
         continue;
     }
     $req = $props["required"];
-    $selection = "<button class='dropdown-item oncore_pull_prop' type='button' data-val='$field'>$field</button>";
+    $fieldEsc = htmlspecialchars((string)$field, ENT_QUOTES, 'UTF-8');
+    $selection = "<button class='dropdown-item oncore_pull_prop' type='button' data-val='$fieldEsc'>$fieldEsc</button>";
     if ($req == "true") {
         $req_field[] = $selection;
     } else {
         $opt_field[] = $selection;
     }
     $checked = in_array($field, $project_oncore_subset) ? "checked" : "";
-    $field_selection[] = "<li><label><input type='checkbox' $checked name='oncore_field_subset' value='$field'><span>$field</span></label></li>\r\n";
+    $field_selection[] = "<li><label><input type='checkbox' $checked name='oncore_field_subset' value='$fieldEsc'><span>$fieldEsc</span></label></li>\r\n";
 }
 $bs_dropdown = array();
 $bs_dropdown[] = '<div class="dropdown-menu" aria-labelledby="dropdownMenu2">';
@@ -224,7 +232,7 @@ echo '<link rel="stylesheet" href="'.APP_PATH_CSS.'bootstrap.min.css">';
                     <textarea id="advanced_logic" placeholder='(e.g., [age] > 30 and [sex] = "1")' name="advanced_logic"
                               class="x-form-field notesbox" onfocus="openLogicEditor($(this))"
                               style="width:95%;height:75px;resize:auto;" onkeydown="logicSuggestSearchTip(this, event);"
-                              onblur="logicHideSearchTip(this); "><?= $module->getMapping()->getOncoreConsentFilterLogic() ?></textarea>
+                              onblur="logicHideSearchTip(this); "><?= htmlspecialchars((string)$module->getMapping()->getOncoreConsentFilterLogic(), ENT_QUOTES, 'UTF-8') ?></textarea>
                     <div style="border: 0; font-weight: bold; text-align: left; vertical-align: middle; height: 20px;"
                          id="advanced_logic_Ok">&nbsp;
                     </div>
@@ -1290,7 +1298,9 @@ echo '<link rel="stylesheet" href="'.APP_PATH_CSS.'bootstrap.min.css">';
 </script>
 <?php
 }catch (\Exception $e){
+    $supportUrl = trim((string)$module->getProjectSetting('oncore-support-page-url'));
+    $safeSupportUrl = ($supportUrl !== '' && preg_match('#^(https?://|/(?!/))[^\s"\'<>\\\\;]*$#i', $supportUrl)) ? htmlspecialchars($supportUrl, ENT_QUOTES, 'UTF-8') : '';
     ?>
-    <div class="alert alert-danger"><?php echo $e->getMessage() .  ($module->getProjectSetting('oncore-support-page-url') != '' ? ' <a target="_blank" href="'.$module->getProjectSetting('oncore-support-page-url').'">For more information check Oncore Support Page</a>' : '') ?></div>
+    <div class="alert alert-danger"><?php echo htmlspecialchars($e->getMessage(), ENT_QUOTES, 'UTF-8') . ($safeSupportUrl !== '' ? ' <a target="_blank" rel="noopener noreferrer" href="' . $safeSupportUrl . '">For more information check Oncore Support Page</a>' : '') ?></div>
 <?php
 }

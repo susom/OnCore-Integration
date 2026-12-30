@@ -10,11 +10,6 @@
       "institution": "Stanford University"
     },
     {
-      "name": "Andrew Martin",
-      "email": "andy123@stanford.edu",
-      "institution": "Stanford University"
-    },
-    {
       "name": "Irvin Szeto",
       "email": "irvins@stanford.edu",
       "institution": "Stanford University"
@@ -90,9 +85,7 @@
     ]
   },
   "no-auth-pages": [
-    "pages/getEmrDemographics",
-    "ajax/cron",
-    "pages/test"
+    "ajax/cron"
   ],
   "enable-ajax-logging": true,
   "auth-ajax-actions": [
@@ -351,6 +344,12 @@
       "name": "Following Support Page link will be attached to Exception Modal. ",
       "required": false,
       "type": "text"
+    },
+    {
+      "key": "cron-shared-secret",
+      "name": "<b>Cron Shared Secret</b> (created automatically) Sent as X-OnCore-Cron-Secret by the scheduled jobs to ajax/cron.php. To replace it, clear this field; the next job creates a new one.",
+      "required": false,
+      "type": "password"
     },
     {
       "key": "migration-in-progress",

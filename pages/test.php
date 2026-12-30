@@ -6,15 +6,34 @@ use GuzzleHttp\Exception\GuzzleException;
 
 /** @var \Stanford\OnCoreIntegration\OnCoreIntegration $module */
 
+if (defined('NOAUTH') || !$module->isSuperUser()) {
+    http_response_code(403);
+    exit('Access Denied');
+}
+
+// Running the job changes records, so it needs a click. REDCap checks the token of every POST to this page.
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
+    ?>
+    <form method="post">
+        <input type="hidden" name="redcap_csrf_token" value="<?php echo htmlspecialchars($module->getCSRFToken(), ENT_QUOTES); ?>">
+        <p>Run the OnCore auto-pull job now, for every project that uses it?</p>
+        <button type="submit" class="btn btn-primary">Run auto-pull</button>
+    </form>
+    <?php
+    return;
+}
+
 try {
     $module->onCoreAutoPullCron();
+    echo 'The auto-pull job has run. Problems, if any, are in the OnCore log.';
 } catch (GuzzleException $e) {
-    $response = $e->getResponse();
-    $responseBodyAsString = json_decode($response->getBody()->getContents(), true);
-    echo($responseBodyAsString['message']);
+    Entities::createException($e->getMessage());
+    http_response_code(500);
+    echo 'An error occurred while running the test.';
 } catch (\Exception $e) {
     Entities::createException($e->getMessage());
-    echo $e->getMessage();
+    http_response_code(500);
+    echo 'An error occurred while running the test.';
 }
 //$user = $module->framework->getUser();
 //$admin = $module->getUsers()->getOnCoreAdmin($user->getUsername());

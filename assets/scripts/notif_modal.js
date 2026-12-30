@@ -1,3 +1,18 @@
+function safeSupportUrl(rawUrl){
+    if (typeof rawUrl !== "string") {
+        return "";
+    }
+    var trimmed = rawUrl.trim();
+    if (trimmed === "") {
+        return "";
+    }
+    // Allow only http(s) URLs or single-leading-slash relative paths without whitespace/control chars.
+    if (/^(https?:\/\/|\/(?!\/))[^\s"'<>\\;]*$/i.test(trimmed)) {
+        return trimmed;
+    }
+    return "";
+}
+
 class notifModal{
     //DEFAULT VALUES
     id                  = "blockingOverlay";
@@ -5,8 +20,9 @@ class notifModal{
     default_headline    = "Error";
 
     constructor(lead, headline,  id){
-        this._lead      = (lead ?? this.default_lead) + ($("#support-url").val() != '' ? '<br><a target="_blank" href="' + $("#support-url").val() + '">For more information check Oncore Support Page</a>' : '');
-        this._headline  = headline ?? this.default_headline;
+        this._lead       = lead ?? this.default_lead;
+        this._supportUrl = safeSupportUrl($("#support-url").val());
+        this._headline   = headline ?? this.default_headline;
     }
 
     buildHTML(){
@@ -23,7 +39,20 @@ class notifModal{
 
         modal.find(".notif_hdr").html(bigicon);
         modal.find(".notif_bdy .headline").html(this._headline);
-        modal.find(".notif_bdy .lead").html(this._lead);
+        var $lead = modal.find(".notif_bdy .lead");
+        $lead.html(this._lead);
+        if (this._supportUrl !== "") {
+            $lead.append($("<br>"));
+            $lead.append(
+                $("<a>")
+                    .attr({
+                        href: this._supportUrl,
+                        target: "_blank",
+                        rel: "noopener noreferrer"
+                    })
+                    .text("For more information check Oncore Support Page")
+            );
+        }
 
         modal.find(".notif_ftr button").on("click", function(){
             _this.hide();

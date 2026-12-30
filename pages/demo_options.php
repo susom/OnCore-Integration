@@ -2,6 +2,11 @@
 namespace Stanford\OnCoreIntegration;
 /** @var \Stanford\OnCoreIntegration\OnCoreIntegration $module */
 
+if (defined('NOAUTH') || !$module->isSuperUser()) {
+    http_response_code(403);
+    exit('Access Denied');
+}
+
 use REDCapEntity\EntityList;
 use REDCapEntity\EntityDB;
 
@@ -34,11 +39,14 @@ $list->setBulkDelete()
     ->render('project');
 */
 
+if (!$db_exists) {
 ?>
 <html>
 <header>
 </header>
 <body>
-<div style="font-size:large"> The table <i><b>oncore_demo_options</b></i> has not been created yet. Please create it first <a style="color: red; font-size:large" href="<?php echo $url; ?>">here</a> </div>
+<div style="font-size:large"> The table <i><b>oncore_demo_options</b></i> has not been created yet. Please create it first <a style="color: red; font-size:large" href="<?php echo htmlspecialchars($url, ENT_QUOTES, 'UTF-8'); ?>">here</a> </div>
 </body>
 </html>
+<?php
+}
